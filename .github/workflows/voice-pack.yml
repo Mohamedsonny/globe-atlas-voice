@@ -1,0 +1,31 @@
+name: Voice pack
+on:
+  workflow_dispatch:
+    inputs:
+      packs:
+        description: 'JSON list of "language version"'
+        default: '["fr 1","es 1","pt 1","en 2","tr 1","de 1"]'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: ${{ fromJSON(inputs.packs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -q "kaggle==2.2.5" requests
+          command -v ffmpeg >/dev/null || (sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg)
+      - env:
+          PACK: ${{ matrix.pack }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USER: ${{ secrets.KAGGLE_USER }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -u make_pack.py $PACK
