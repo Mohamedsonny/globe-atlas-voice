@@ -1,6 +1,6 @@
-"""Makes a voice pack's next version from the published one and a zip of its re-recorded clips.
+"""Makes a voice pack's next version from the published one and zips of its re-recorded clips.
 
-Usage: python update_pack.py ar 3 4     (needs GH_TOKEN; the new version's DRAFT release holds changed_<lang>.zip)
+Usage: python update_pack.py ar 3 4 111     (needs GH_TOKEN; the new version's DRAFT release holds changed_<lang>_<n>.zip files)
 """
 import glob
 import json
@@ -11,7 +11,7 @@ import sys
 import zipfile
 
 PART_BYTES = 6 * 1024 * 1024
-lang, old, new = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+lang, old, new, expected = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 tag = f"voice-{lang}-v{new}"
 
 
@@ -22,7 +22,7 @@ def gh(*args):
 if gh("release", "view", tag, "--json", "isDraft", "--jq", ".isDraft").strip() != "true":
     sys.exit(tag + " is not a draft; not touching it")
 gh("release", "download", f"voice-{lang}-v{old}", "-p", f"voicepack_{lang}_*.zip", "-D", "old")
-gh("release", "download", tag, "-p", f"changed_{lang}.zip", "-D", "new")
+gh("release", "download", tag, "-p", f"changed_{lang}_*.zip", "-D", "new")
 order, clips, files = [], {}, {}
 for path in sorted(glob.glob("old/*.zip"), key=lambda p: int(re.search(r"_(\d+)\.zip$", p)[1])):
     with zipfile.ZipFile(path) as z:
@@ -33,12 +33,15 @@ for path in sorted(glob.glob("old/*.zip"), key=lambda p: int(re.search(r"_(\d+)\
                 order.append(name)
                 clips[name] = z.read(name)
 assert len(order) == len(set(order)) and set(files.values()) == set(order), "the old pack is not whole"
-with zipfile.ZipFile(f"new/changed_{lang}.zip") as z:
-    assert z.testzip() is None
-    changed = z.namelist()
-    assert set(changed) <= set(order), "a new clip the old pack does not have"
-    for name in changed:
-        clips[name] = z.read(name)
+changed = []
+for path in glob.glob("new/*.zip"):
+    with zipfile.ZipFile(path) as z:
+        assert z.testzip() is None
+        for name in z.namelist():
+            assert name in clips, "a new clip the old pack does not have"
+            clips[name] = z.read(name)
+            changed.append(name)
+assert len(set(changed)) == expected, f"{len(set(changed))} changed clips instead of {expected}"
 
 parts, current, size = [], [], 0
 for name in order:
@@ -59,5 +62,6 @@ total = sum(os.path.getsize(p) for p in glob.glob("out/*.zip"))
 report = f"PACK {lang} version {new} parts {len(parts)} mb {total / 1024 / 1024:.0f} clips {len(order)} changed {len(changed)}"
 open("out/check.txt", "w").write(report)
 gh("release", "upload", tag, "--clobber", *sorted(glob.glob("out/*")))
-gh("release", "delete-asset", tag, f"changed_{lang}.zip", "--yes")
+for path in glob.glob("new/*.zip"):
+    gh("release", "delete-asset", tag, os.path.basename(path), "--yes")
 print("DRAFT READY", report)

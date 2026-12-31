@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       pack:
-        description: 'language, published version, new version'
-        default: 'ar 3 4'
+        description: 'language, published version, new version, number of changed clips'
+        default: 'ar 3 4 111'
 permissions:
   contents: write
 jobs:
