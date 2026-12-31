@@ -21,7 +21,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          pip install -q "kaggle==2.2.5" requests
+          pip install -q "kaggle==2.2.5" requests six python-dateutil python-slugify tqdm urllib3
+          python -c "import kaggle.api.kaggle_api_extended"
           command -v ffmpeg >/dev/null || (sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg)
       - env:
           PACK: ${{ matrix.pack }}
